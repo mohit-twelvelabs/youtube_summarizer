@@ -143,6 +143,8 @@ Generate a video summary. Returns a streaming response with progress events.
 |-------|------|----------|-------------|
 | url | string | Yes | YouTube video URL |
 | detailLevel | number | No | 1-5, default 3 (Balanced) |
+| language | string | No | Output language: `en` (default), `de`, `fr`, `es`, `it` |
+| source | string | No | `transcript` (default) or `video`. `video` uses TwelveLabs Pegasus to summarize the full video (visual + audio) instead of the caption transcript; requires a configured `twelvelabs` API key. Pegasus summaries have `hasTimestamps: false` and no timeline topics. |
 
 **Response (Streaming):**
 

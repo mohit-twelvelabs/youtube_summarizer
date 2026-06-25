@@ -4,21 +4,32 @@ import {
   getGlmPaasClient,
   isGlmConfigured,
 } from "./glm";
+import { isTwelveLabsConfigured } from "./twelvelabs";
 
 /**
- * Model identifiers for the fallback chain
+ * Model identifiers.
+ *
+ * Text models ("glm-4.7") participate in the {@link callWithFallback} chain.
+ * "pegasus1.2" is TwelveLabs' video understanding model; it summarizes the full
+ * video (visual + audio) via lib/twelvelabs and is NOT part of the text
+ * fallback chain — it is selected by the request's `source: "video"` option.
  */
-export type ModelId = "glm-4.7";
+export type ModelId = "glm-4.7" | "pegasus1.2";
+
+/**
+ * Text model identifiers eligible for the fallback chain.
+ */
+type TextModelId = "glm-4.7";
 
 /**
  * Provider group type
  */
-export type ProviderGroup = "zai";
+export type ProviderGroup = "zai" | "twelvelabs";
 
 /**
- * Model to provider group mapping
+ * Text model to provider group mapping (used by the fallback chain).
  */
-const MODEL_GROUPS: Record<ModelId, ProviderGroup> = {
+const MODEL_GROUPS: Record<TextModelId, ProviderGroup> = {
   "glm-4.7": "zai",
 };
 
@@ -59,10 +70,19 @@ export interface LlmCallOptions {
  * @returns Promise<ModelInfo[]> - Array of model info with availability
  */
 export async function getAvailableModels(userId: string): Promise<ModelInfo[]> {
-  const glmAvailable = await isGlmConfigured(userId);
+  const [glmAvailable, pegasusAvailable] = await Promise.all([
+    isGlmConfigured(userId),
+    isTwelveLabsConfigured(userId),
+  ]);
 
   return [
     { id: "glm-4.7", name: "GLM-4.7", available: glmAvailable, group: "zai" as ProviderGroup },
+    {
+      id: "pegasus1.2",
+      name: "Pegasus (full-video, visual + audio)",
+      available: pegasusAvailable,
+      group: "twelvelabs" as ProviderGroup,
+    },
   ];
 }
 
@@ -84,19 +104,25 @@ export async function callWithFallback(
     throw new Error("userId is required for LLM calls");
   }
 
-  const errors: { model: ModelId; error: string }[] = [];
+  const errors: { model: TextModelId; error: string }[] = [];
 
-  // Build the model order - only GLM-4.7 available
-  const preferredModel = options.preferredModel || "glm-4.7";
+  // Build the model order - only text models participate in the fallback chain.
+  // If a non-text model (e.g. Pegasus) is requested, fall back to the default
+  // text model; video summaries are handled separately via lib/twelvelabs.
+  const requested = options.preferredModel;
+  const preferredModel: TextModelId =
+    requested && requested in MODEL_GROUPS
+      ? (requested as TextModelId)
+      : "glm-4.7";
   const group = MODEL_GROUPS[preferredModel];
 
   // Get all models in the same group for fallback
   const groupModels = Object.entries(MODEL_GROUPS)
     .filter(([, g]) => g === group)
-    .map(([id]) => id as ModelId);
+    .map(([id]) => id as TextModelId);
 
   // Build order: preferred first, then other models in same group
-  const modelOrder: ModelId[] = [
+  const modelOrder: TextModelId[] = [
     preferredModel,
     ...groupModels.filter((m) => m !== preferredModel),
   ];
@@ -134,7 +160,7 @@ export async function callWithFallback(
  * Returns null if model is not configured.
  */
 async function callModel(
-  modelId: ModelId,
+  modelId: TextModelId,
   prompt: string,
   options: { maxTokens: number; temperature: number; systemPrompt?: string; userId: string }
 ): Promise<LlmResponse | null> {

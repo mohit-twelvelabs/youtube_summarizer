@@ -12,6 +12,7 @@ Transform lengthy YouTube videos into structured, digestible summaries. YouTube 
 ## Features
 
 - **Smart Chapter Detection** - Automatically identifies chapters and topics with precise timestamps
+- **Full-Video Summaries (optional)** - Summarize the whole video (visual *and* audio) with [TwelveLabs Pegasus](https://twelvelabs.io), not just the caption transcript - great for demos, tutorials with on-screen text, or videos with sparse captions
 - **Multi-Language Support** - Generate summaries in English, German, French, Spanish, or Italian
 - **Clickable Timestamps** - Jump directly to any video position from the summary
 - **Visual Chapter Timeline** - See video structure at a glance with an interactive timeline
@@ -31,6 +32,9 @@ Transform lengthy YouTube videos into structured, digestible summaries. YouTube 
 - **Z.AI Account** - For AI summarization (GLM-4.7)
   - Sign up at [z.ai](https://z.ai/subscribe?ic=D7NHC27OHD) (referral link)
   - Pricing: Coding Plan from $3/month or API on-demand
+- **TwelveLabs Account** (optional) - For full-video summaries with Pegasus
+  - Sign up at [twelvelabs.io](https://twelvelabs.io) - generous free tier
+  - Only needed if you want to summarize from the video itself instead of the transcript
 
 > **Disclosure**: The links above are referral links. Using them helps support this project at no extra cost to you.
 
@@ -142,6 +146,7 @@ Update your API keys anytime from the Settings page.
 - **Database**: [Prisma](https://www.prisma.io/) + SQLite
 - **Animations**: [Framer Motion](https://www.framer.com/motion/)
 - **LLM**: [Z.AI GLM-4.7](https://z.ai/subscribe?ic=D7NHC27OHD)
+- **Video Understanding** (optional): [TwelveLabs Pegasus](https://twelvelabs.io)
 - **Transcripts**: [Supadata API](https://supadata.ai/?ref=devrico003)
 
 ## Cloud Deployment

@@ -4,6 +4,10 @@ import { extractVideoId } from "@/lib/youtube";
 import { fetchTranscript, TranscriptError } from "@/lib/transcript";
 import { chunkTranscript, type TranscriptChunk } from "@/lib/chunking";
 import { callWithFallback, getAvailableModels, type ModelId } from "@/lib/llmChain";
+import {
+  summarizeVideoWithPegasus,
+  TwelveLabsError,
+} from "@/lib/twelvelabs";
 import { extractTopics, type ExtractedTopic } from "@/lib/topicExtraction";
 import { logApiUsage } from "@/lib/usageLogger";
 import { authenticateRequest } from "@/lib/apiAuth";
@@ -128,10 +132,11 @@ export async function POST(req: NextRequest) {
   (async () => {
     try {
       const body = await req.json();
-      const { url, detailLevel = 3, language = "en" } = body as {
+      const { url, detailLevel = 3, language = "en", source = "transcript" } = body as {
         url: string;
         detailLevel?: number;
         language?: OutputLanguage;
+        source?: "transcript" | "video";
       };
 
       if (!url) {
@@ -202,6 +207,22 @@ export async function POST(req: NextRequest) {
             source: "cache",
           },
           status: "completed",
+        });
+        await writer.close();
+        return;
+      }
+
+      // Opt-in path: summarize the full video (visual + audio) with TwelveLabs
+      // Pegasus instead of the caption transcript. Non-breaking — only runs when
+      // the client explicitly requests source: "video".
+      if (source === "video") {
+        await summarizeWithPegasus({
+          url,
+          videoId,
+          detailLevel,
+          language: language as OutputLanguage,
+          userId,
+          writeProgress,
         });
         await writer.close();
         return;
@@ -389,6 +410,20 @@ export async function POST(req: NextRequest) {
             errorMessage = error.message;
         }
         errorDetails = `Error code: ${error.code}`;
+      } else if (error instanceof TwelveLabsError) {
+        switch (error.code) {
+          case "TWELVELABS_NOT_CONFIGURED":
+            errorMessage =
+              "TwelveLabs is not configured. Please add your API key in settings.";
+            break;
+          case "INDEXING_FAILED":
+            errorMessage =
+              "TwelveLabs could not index this video. Make sure the URL is publicly accessible.";
+            break;
+          default:
+            errorMessage = error.message;
+        }
+        errorDetails = `Error code: ${error.code}`;
       } else if (error instanceof Error) {
         errorMessage = error.message;
         errorDetails = error.stack;
@@ -460,6 +495,99 @@ const DETAIL_CONFIGS: Record<number, DetailConfig> = {
     topChaptersOnly: false,
   },
 };
+
+/**
+ * Generate a summary from the full video (visual + audio) using TwelveLabs
+ * Pegasus, then persist and stream the result. This is the opt-in
+ * `source: "video"` path; it does not use the Supadata transcript pipeline.
+ *
+ * Pegasus returns prose without structured timestamps, so the resulting
+ * summary has `hasTimestamps: false` and no timeline topics — the same shape
+ * the transcript path already uses when timestamps are unavailable.
+ */
+async function summarizeWithPegasus(params: {
+  url: string;
+  videoId: string;
+  detailLevel: number;
+  language: OutputLanguage;
+  userId: string;
+  writeProgress: (event: ProgressEvent) => Promise<void>;
+}): Promise<void> {
+  const { url, videoId, detailLevel, language, userId, writeProgress } = params;
+
+  const config = DETAIL_CONFIGS[detailLevel] || DETAIL_CONFIGS[3];
+  const languageName = LANGUAGE_NAMES[language] || "English";
+
+  await writeProgress({
+    type: "progress",
+    stage: "fetching_transcript",
+    message: "Uploading video to TwelveLabs and indexing (this can take a few minutes)...",
+  });
+
+  await writeProgress({
+    type: "progress",
+    stage: "generating_summary",
+    message: "Analyzing full video with Pegasus (visual + audio)...",
+  });
+
+  // Reuse the existing chapter-based prompt; Pegasus reads the video directly
+  // rather than a transcript, so we pass an instruction in place of transcript text.
+  const prompt = buildChapterBasedPrompt(
+    "Analyze the full video directly (visual content and audio), not a transcript.",
+    videoId,
+    config,
+    languageName
+  );
+
+  const { summary, tokensUsed } = await summarizeVideoWithPegasus(
+    url,
+    prompt,
+    userId,
+    {
+      maxTokens: 4096,
+      onProgress: () => {
+        // Indexing status updates are intentionally not streamed per-tick to
+        // avoid noisy progress events; the initial message covers the wait.
+      },
+    }
+  );
+
+  const modelUsed: ModelId = "pegasus1.2";
+  await logApiUsage(userId, modelUsed, "summary", 0, tokensUsed || 0);
+
+  const title = extractTitleFromSummary(summary) || `Video Summary - ${videoId}`;
+
+  const savedSummary = await prisma.summary.create({
+    data: {
+      videoId,
+      userId,
+      title,
+      content: summary,
+      transcript: "",
+      hasTimestamps: false,
+    },
+    include: {
+      topics: { orderBy: { order: "asc" } },
+      transcriptSegments: { orderBy: { order: "asc" } },
+    },
+  });
+
+  await writeProgress({
+    type: "complete",
+    summary: {
+      id: savedSummary.id,
+      videoId: savedSummary.videoId,
+      title: savedSummary.title,
+      content: savedSummary.content,
+      hasTimestamps: savedSummary.hasTimestamps,
+      topics: [],
+      transcriptSegments: [],
+      modelUsed,
+      source: "generated",
+    },
+    status: "completed",
+  });
+}
 
 /**
  * Generate chapter-based summary from transcript chunks

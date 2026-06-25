@@ -26,7 +26,7 @@ interface ApiKeyState {
   deleting: boolean
 }
 
-const API_KEY_SERVICES = ["supadata", "zai"] as const
+const API_KEY_SERVICES = ["supadata", "zai", "twelvelabs"] as const
 type ApiKeyService = typeof API_KEY_SERVICES[number]
 
 export default function SettingsPage() {
@@ -228,6 +228,11 @@ export default function SettingsPage() {
         description: "GLM-4.7 model - Coding Plan or API Credit Mode",
         url: "https://z.ai/subscribe?ic=D7NHC27OHD",
         urlLabel: "z.ai"
+      },
+      twelvelabs: {
+        description: "Optional - full-video summaries (visual + audio) with Pegasus",
+        url: "https://twelvelabs.io",
+        urlLabel: "twelvelabs.io"
       }
     }
     return info[service]

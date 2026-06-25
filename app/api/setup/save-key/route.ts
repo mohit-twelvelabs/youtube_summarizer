@@ -4,9 +4,10 @@ import { authenticateRequest } from "@/lib/apiAuth";
 import { setUserApiKey } from "@/lib/userConfig";
 import { clearGlmClient } from "@/lib/glm";
 import { clearSupadataClient } from "@/lib/supadata";
+import { clearTwelveLabsClient } from "@/lib/twelvelabs";
 
 // Valid service names
-const VALID_SERVICES = ["supadata", "zai"];
+const VALID_SERVICES = ["supadata", "zai", "twelvelabs"];
 
 export async function POST(request: NextRequest) {
   try {
@@ -58,6 +59,8 @@ export async function POST(request: NextRequest) {
       clearSupadataClient(auth.userId);
     } else if (service === "zai") {
       clearGlmClient(auth.userId);
+    } else if (service === "twelvelabs") {
+      clearTwelveLabsClient(auth.userId);
     }
 
     return NextResponse.json({

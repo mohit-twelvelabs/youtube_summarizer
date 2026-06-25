@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Supadata } from "@supadata/js";
 import OpenAI from "openai";
+import { TwelveLabs } from "twelvelabs-js";
 import { authenticateRequest } from "@/lib/apiAuth";
 
 export async function POST(request: NextRequest) {
@@ -80,6 +81,35 @@ export async function POST(request: NextRequest) {
         const errorMessage = apiError instanceof Error ? apiError.message : "Unknown error";
         // Check if it's an auth error
         if (errorMessage.includes("401") || errorMessage.includes("unauthorized") || errorMessage.includes("invalid") || errorMessage.includes("Incorrect API key")) {
+          return NextResponse.json(
+            { success: false, error: "Invalid API key" },
+            { status: 401 }
+          );
+        }
+        // Other errors might be network issues but key could still be valid
+        return NextResponse.json(
+          { success: false, error: `API test failed: ${errorMessage}` },
+          { status: 400 }
+        );
+      }
+    }
+
+    if (service === "twelvelabs") {
+      // Test TwelveLabs API key by listing indexes (a lightweight authed call)
+      const client = new TwelveLabs({ apiKey });
+
+      try {
+        await client.indexes.list({ pageLimit: 1 });
+
+        // If we get here without error, the key is valid
+        return NextResponse.json({
+          success: true,
+          message: "TwelveLabs API key is valid",
+        });
+      } catch (apiError: unknown) {
+        const errorMessage = apiError instanceof Error ? apiError.message : "Unknown error";
+        // Check if it's an auth error
+        if (errorMessage.includes("401") || errorMessage.includes("unauthorized") || errorMessage.includes("invalid") || errorMessage.includes("api_key")) {
           return NextResponse.json(
             { success: false, error: "Invalid API key" },
             { status: 401 }

@@ -43,6 +43,25 @@ Z.AI provides access to the GLM-4.7 model, which supports "thinking mode" for en
 - Thinking mode for complex analysis
 - Primary model in the fallback chain
 
+### TwelveLabs / Pegasus (Optional, full-video summaries)
+
+TwelveLabs' Pegasus model analyzes the **full video** — visual frames *and*
+audio — instead of only the caption transcript. This is useful for videos
+where the spoken words don't capture everything: demos, tutorials with
+on-screen text, sports, music videos, or silent footage.
+
+1. Visit [TwelveLabs](https://twelvelabs.io) and grab a free API key (there's a
+   generous free tier)
+2. Add it via Setup Wizard or Settings > API Keys (service name: `twelvelabs`)
+
+**Features:**
+- Visual + audio video understanding (not just captions)
+- Opt-in and non-breaking — the default transcript pipeline is unchanged
+- Selected per request with `source: "video"` (see [API](api.md))
+
+> Note: Pegasus uploads and indexes the video server-side before analysis,
+> which can take a few minutes for longer videos.
+
 ### Gemini (Fallback)
 
 Google's Gemini is a fast and efficient model.
